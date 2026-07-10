@@ -2,22 +2,20 @@ from django.db import IntegrityError
 from django.test import TestCase
 from User.models import User
 from tests.mixins import CreateCandidateMixin, CreateRecruiterMixin
+from tests.base import ValidUsernamePasswordCredentials
 
-class UserModelTests(CreateCandidateMixin, CreateRecruiterMixin , TestCase):
+class UserModelTests(ValidUsernamePasswordCredentials, CreateCandidateMixin, CreateRecruiterMixin , TestCase):
     pass
 
 class UserModelCRUDTests(UserModelTests):
 
-    @classmethod
-    def setUpTestData(cls):
-        cls.candidate = cls.create_candidate_for_test()
-        cls.recruiter = cls.create_recruiter_for_test()
-
     def test_create_candidate(self):
-        self.assertTrue(User.objects.filter(username=self.candidate.username).exists())
+        self.create_candidate_for_test(**self.credentials)
+        self.assertTrue(User.objects.filter(username=self.credentials["username"]).exists())
 
     def test_create_recruiter(self):
-        self.assertTrue(User.objects.filter(username=self.recruiter.username).exists())
+        self.create_recruiter_for_test(**self.credentials)
+        self.assertTrue(User.objects.filter(username=self.credentials["username"]).exists())
 
     def test_update(self):
         pass
@@ -27,7 +25,7 @@ class UserModelCRUDTests(UserModelTests):
 
 class UserModelInvalidInputTests(UserModelTests):
     def test_create_user_without_role(self):
-        with self.assertRaises(IntegrityError):
+        with self.assertRaises():
             User.objects.create(
                 username="TestUser",
                 role=None

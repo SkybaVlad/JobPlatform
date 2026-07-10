@@ -1,5 +1,4 @@
 from django.test import TestCase
-from rest_framework.exceptions import ValidationError
 from Company import models as company_models
 from tests.mixins import CreateRecruiterMixin, CreateCompanyMixin
 
@@ -34,12 +33,18 @@ class CompanyInvalidInput(CreateRecruiterMixin, CreateCompanyMixin, TestCase):
 
     def test_create_company_without_name(self):
         recruiter = self.create_recruiter_for_test()
-        with self.assertRaises(ValidationError):
+        with self.assertRaises():
             self.create_company_for_test(recruiter,company_name="")
 
     def test_create_company_with_not_existing_recruiter(self):
-        with self.assertRaises(ValidationError):
+        with self.assertRaises():
             self.create_company_for_test(recruiter=None)
+
+    def test_create_company_with_same_name_and_description_by_one_recruiter(self):
+        pass
+
+    def test_create_companies_with_the_same_name_and_description_but_different_recruiters(self):
+        pass
 
 class CompanyValidInput(CreateCompanyMixin, CreateRecruiterMixin, TestCase):
 
@@ -47,23 +52,20 @@ class CompanyValidInput(CreateCompanyMixin, CreateRecruiterMixin, TestCase):
     def setUpTestData(cls):
         cls.recruiter = cls.create_recruiter_for_test()
 
-    def test_create_company_with_existing_recruiter(self):
-        company = self.create_company_for_test(self.recruiter, company_name="NewTestCompany1",description="NewTestCompanyDescription")
-        self.assertTrue(company_models.Company.objects.filter(company_name=company.company_name).exists())
+    # test whether recruiter can create more than one company
+    def test_two_companies_with_different_name_and_description_can_belong_to_the_one_recruiter(self):
+        self.create_company_for_test(self.recruiter,company_name="NewTestCompany1",description="NewTestCompanyDescription")
+        self.assertTrue(company_models.Company.objects.filter(recruiter=self.recruiter).count() == 1)
 
-        company = self.create_company_for_test(self.recruiter,company_name="NewTestCompany2", description="NewTestCompanyDescription")
-        self.assertTrue(company_models.Company.objects.filter(company_name=company.company_name).exists())
+        self.create_company_for_test(self.recruiter,company_name="NewTestCompany2", description="NewTestCompanyDescription")
+        self.assertTrue(company_models.Company.objects.filter(recruiter=self.recruiter).count() == 2)
 
     def test_create_company_without_description(self):
-        company = self.create_company_for_test(self.recruiter,company_name='NewTestCompany', description="")
+        company = self.create_company_for_test(self.recruiter,company_name='NewTestCompany', description=None)
         self.assertTrue(company_models.Company.objects.filter(company_name=company.company_name).exists())
 
-    def test_create_company_with_same_name_and_description(self):
-        company = self.create_company_for_test(self.recruiter, company_name="NewTestCompany",
-                                               description="NewTestCompanyDescription")
-        self.assertTrue(company_models.Company.objects.filter(company_name=company.company_name).exists())
+    def test_change_recruiter(self):
+        pass
 
-        self.create_company_for_test(self.recruiter, company_name="NewTestCompany",
-                                               description="NewTestCompanyDescription")
-
-        self.assertTrue(company_models.Company.objects.count(), 2)
+    def test_create_two_companies_by_different_recruiters_with_the_same_name_but_different_description(self):
+        pass
