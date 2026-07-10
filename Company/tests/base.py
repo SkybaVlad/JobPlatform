@@ -1,10 +1,13 @@
 from django.test import TestCase
+from django.urls import reverse
+from tests.mixins import CreateCompanyMixin, CreateRecruiterMixin, CreateCandidateMixin
 from Company.tests.mixins import CreateCompanyUrlsMixin
-from tests.mixins import CreateRecruiterMixin, CreateCompanyMixin, CreateCandidateMixin
 
-
-class CompanyBaseConfig(CreateCompanyUrlsMixin,CreateRecruiterMixin, CreateCandidateMixin, CreateCompanyMixin, TestCase):
-    # this class provides basic configs
+class CompanyBaseConfig(CreateCompanyUrlsMixin,
+                       CreateRecruiterMixin,
+                       CreateCandidateMixin,
+                       CreateCompanyMixin,
+                       TestCase):
     @classmethod
     def setUpClass(cls):
         cls.recruiter = cls.create_recruiter_for_test()
@@ -13,4 +16,5 @@ class CompanyBaseConfig(CreateCompanyUrlsMixin,CreateRecruiterMixin, CreateCandi
         cls.company_id = cls.company.id
         cls.api_url_to_company = cls.build_api_url_to_companies()
         cls.api_url_to_specific_company = cls.build_api_url_to_specific_company(cls.company_id)
-
+        cls.expected_url_to_company = reverse('login', query={'next':cls.api_url_to_company})
+        cls.expected_url_to_specific_company = reverse('login', query={'next':cls.api_url_to_specific_company})
