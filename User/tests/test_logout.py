@@ -1,17 +1,19 @@
 from django.test import TestCase
-from django.urls import reverse
-
+from User.tests.base import get_logout_api_url
 from tests.mixins import CreateCandidateMixin
 
 class LogoutTest(CreateCandidateMixin, TestCase):
 
-    def test_logout_user_that_logged_in(self):
-        # create in db
-        candidate = self.create_candidate_for_test()
+    @classmethod
+    def setUpTestData(cls):
+        cls.candidate = cls.create_candidate_for_test()
+        cls.logout_url_api = get_logout_api_url()
 
-        self.client.force_login(candidate)
+    def test_status_code_204_is_returned_if_user_logout_successfully(self):
+        self.client.force_login(self.candidate)
+        response = self.client.post(self.logout_url_api)
+        self.assertEqual(response.status_code, 204)
 
-        response = self.client.post(reverse('logout'))
-
-        self.assertEqual(response.status_code, 302)
-        self.assertRedirects(response, reverse('login'))
+    def test_status_code_401_is_returned_if_logout_user_try_to_logout(self):
+        response = self.client.post(self.logout_url_api)
+        self.assertEqual(response.status_code, 401)
