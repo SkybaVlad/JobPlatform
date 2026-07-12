@@ -1,3 +1,10 @@
 from django.db import models
+from django.contrib.auth.models import AbstractUser
 
-# Create your models here.
+ROLE_CHOICES = [
+    ("Candidate", "Candidate"),
+    ("Recruiter", "Recruiter")
+]
+
+class User(AbstractUser):
+    role = models.CharField(choices=ROLE_CHOICES, max_length=15)
