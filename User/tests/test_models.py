@@ -1,8 +1,9 @@
-from django.db import IntegrityError
 from django.test import TestCase
 from User.models import User
 from tests.mixins import CreateCandidateMixin, CreateRecruiterMixin
 from tests.base import ValidUsernamePasswordCredentials
+from django.db import IntegrityError
+from django.contrib.auth.models import Permission
 
 class UserModelTests(ValidUsernamePasswordCredentials, CreateCandidateMixin, CreateRecruiterMixin , TestCase):
     pass
@@ -25,7 +26,7 @@ class UserModelCRUDTests(UserModelTests):
 
 class UserModelInvalidInputTests(UserModelTests):
     def test_create_user_without_role(self):
-        with self.assertRaises():
+        with self.assertRaises(IntegrityError):
             User.objects.create(
                 username="TestUser",
                 role=None
