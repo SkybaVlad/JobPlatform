@@ -1,4 +1,3 @@
-from django.db import IntegrityError
 from django.test import TestCase
 from User.models import User
 from tests.mixins import CreateCandidateMixin, CreateRecruiterMixin
