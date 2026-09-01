@@ -1,87 +1,155 @@
-from Company.tests.base import CompanyBaseConfig
+from Company.models import Company
+from api_urls import build_api_url_to_specific_company, build_api_url_to_companies
+from tests.base import create_recruiter_for_test, \
+    assign_user_to_group, RecruiterCandidateGroupsConfiguration
+from tests.helpers import create_company_for_test
 
-class CompanyPermissionTests(CompanyBaseConfig):
-    pass
 
-class CompanyPermittedUserTests(CompanyPermissionTests):
-    # Candidate can access companies info
-    def test_candidate_can_get_companies_info(self):
-        self.client.force_login(self.candidate)
-        response = self.client.get(self.api_url_to_company)
-        self.assertEqual(response.status_code, 200)
-
-    # Recruiter can create company
-    def test_recruiter_can_create_company(self):
-        data = {
-            'company_name': 'TestCompanyName',
-            'description': 'TestCompanyDescription',
-            'recruiter': self.recruiter
-        }
-        self.client.force_login(self.recruiter)
-        response = self.client.post(self.api_url_to_company, data)
-        self.assertEqual(response.status_code, 201)
-
-    def test_recruiter_can_update_company_name_and_description(self):
-        data = {
-            'company_name': 'UpdatedTestCompanyName',
-            'description': 'UpdatedTestCompanyDescription'
-        }
-        self.client.force_login(self.recruiter)
-        response = self.client.patch(self.api_url_to_specific_company, data)
-        self.assertEqual(response.status_code, 200)
-
-    def test_recruiter_can_delete_company_info(self):
-        self.client.force_login(self.recruiter)
-        response = self.client.delete(self.api_url_to_specific_company)
-        self.assertEqual(response.status_code, 204)
-
-class CompanyNotPermittedUserTests(CompanyPermissionTests):
+class CompanyNotPermittedUserTests(RecruiterCandidateGroupsConfiguration):
+    api_url_to_companies = build_api_url_to_companies()
 
     # Candidate can not create company
-    def test_candidate_can_not_create_company(self):
-        self.client.force_login(self.candidate)
-        response = self.client.post(self.api_url_to_company)
+    def test_candidate_cant_create_company(self):
+        data = {
+            'company_name': 'TestCompanyName',
+            'description': 'TestCompanyDescription'
+        }
+        self.client.force_authenticate(self.candidate)
+
+        response = self.client.post(path=self.api_url_to_companies, data=data)
+
         self.assertEqual(response.status_code, 403)
+        self.assertIn('detail', response.data)
+        self.assertEqual(Company.objects.count(), 0)
 
     # Candidate can not update company info
-    def test_candidate_can_not_update_company_info_posted_by_other_recruiter(self):
+    def test_candidate_cant_partly_update_company_info(self):
+        company = create_company_for_test(self.recruiter)
+        company_data = {
+            'company_name': company.company_name,
+            'description': company.description,
+            'recruiter': self.recruiter
+        }
+        api_url_to_specific_company = build_api_url_to_specific_company(company.id)
+        data = {
+            'company_name': 'UpdatedTestCompanyName',
+        }
 
+        self.client.force_authenticate(self.candidate)
+        response = self.client.patch(path=api_url_to_specific_company, data=data)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('detail', response.data)
+        company.refresh_from_db()
+        self.assertEqual(company.description, company_data['description'])
+        self.assertEqual(company.company_name, company_data['company_name'])
+        self.assertEqual(company.recruiter, company_data['recruiter'])
+
+    def test_candidate_cant_completely_update_company_info(self):
+        company = create_company_for_test(self.recruiter)
+        company_data = {
+            'company_name': company.company_name,
+            'description': company.description,
+            'recruiter': self.recruiter
+        }
+        api_url_to_specific_company = build_api_url_to_specific_company(company.id)
         data = {
             'company_name': 'UpdatedTestCompanyName',
             'description': 'UpdatedTestCompanyDescription'
         }
-        self.client.force_login(self.candidate)
 
-        response = self.client.patch(self.api_url_to_specific_company, data)
-        self.assertEqual(response.status_code, 403)
+        self.client.force_authenticate(self.candidate)
+        response = self.client.put(path=api_url_to_specific_company, data=data)
 
-        response = self.client.put(self.api_url_to_specific_company, data)
         self.assertEqual(response.status_code, 403)
+        self.assertIn('detail', response.data)
+        company.refresh_from_db()
+        self.assertEqual(company.description, company_data['description'])
+        self.assertEqual(company.company_name, company_data['company_name'])
+        self.assertEqual(company.recruiter, company_data['recruiter'])
 
     # Candidate can not delete company
-    def test_candidate_can_not_delete_company_posted_by_recruiter(self):
-        self.client.force_login(self.candidate)
-        response = self.client.delete(self.api_url_to_specific_company)
-        self.assertEqual(response.status_code, 403)
+    def test_candidate_cant_delete_company_created_by_recruiter(self):
+        company = create_company_for_test(self.recruiter)
+        api_url_to_specific_company = build_api_url_to_specific_company(company.id)
 
-    # Recruiter can not edit company info posted by another recruiter
-    def test_recruiter_can_not_edit_company_info_posted_by_other_recruiter(self):
+        self.client.force_authenticate(self.candidate)
+        response = self.client.delete(path=api_url_to_specific_company)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('detail', response.data)
+        self.assertTrue(Company.objects.filter(id=company.id).exists())
+
+    # Recruiter can not edit company that was created by another recruiter
+    def test_recruiter_cant_partly_edit_another_recruiter_company(self):
+        company = create_company_for_test(self.recruiter)
+        company_data = {
+            'company_name': company.company_name,
+            'description': company.description,
+            'recruiter': self.recruiter
+        }
+        api_url_to_specific_company = build_api_url_to_specific_company(company.id)
+
+        new_recruiter = create_recruiter_for_test(
+            username="NewTestRecruiter"
+        )
+        assign_user_to_group(new_recruiter, group_name="Recruiter")
+        data = {
+            'company_name': 'UpdatedTestCompanyName',
+        }
+
+        self.client.force_authenticate(new_recruiter)
+
+        response = self.client.patch(path=api_url_to_specific_company, data=data)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('detail', response.data)
+        company.refresh_from_db()
+        self.assertEqual(company.description, company_data['description'])
+        self.assertEqual(company.company_name, company_data['company_name'])
+        self.assertEqual(company.recruiter, company_data['recruiter'])
+
+    def test_recruiter_cant_completely_edit_another_recruiter_company(self):
+        company = create_company_for_test(self.recruiter)
+        company_data = {
+            'company_name': company.company_name,
+            'description': company.description,
+            'recruiter': self.recruiter
+        }
+        api_url_to_specific_company = build_api_url_to_specific_company(company.id)
+
+        new_recruiter = create_recruiter_for_test(
+            username="NewTestRecruiter"
+        )
+        assign_user_to_group(new_recruiter, group_name="Recruiter")
+
         data = {
             'company_name': 'UpdatedTestCompanyName',
             'description': 'UpdatedTestCompanyDescription'
         }
-        new_recruiter = self.create_recruiter_for_test()
-        self.client.force_login(new_recruiter)
+        self.client.force_authenticate(new_recruiter)
 
-        response = self.client.patch(self.api_url_to_specific_company, data)
-        self.assertEqual(response.status_code, 403)
+        response = self.client.put(path=api_url_to_specific_company, data=data)
 
-        response = self.client.put(self.api_url_to_specific_company, data)
         self.assertEqual(response.status_code, 403)
+        self.assertIn('detail', response.data)
+        company.refresh_from_db()
+        self.assertEqual(company.description, company_data['description'])
+        self.assertEqual(company.company_name, company_data['company_name'])
+        self.assertEqual(company.recruiter, company_data['recruiter'])
 
     # Recruiter can not delete company info posted by another recruiter
-    def test_recruiter_can_not_delete_company_info_posted_by_other_recruiter(self):
-        new_recruiter = self.create_recruiter_for_test()
-        self.client.force_login(new_recruiter)
-        response = self.client.delete(self.api_url_to_specific_company)
+    def test_recruiter_can_not_delete_another_recruiter_company(self):
+        company = create_company_for_test(self.recruiter)
+        api_url_to_specific_company = build_api_url_to_specific_company(company.id)
+        new_recruiter = create_recruiter_for_test(
+            username="NewTestRecruiter"
+        )
+        assign_user_to_group(new_recruiter, group_name="Recruiter")
+        self.client.force_authenticate(new_recruiter)
+
+        response = self.client.delete(path=api_url_to_specific_company)
+
         self.assertEqual(response.status_code, 403)
+        self.assertIn('detail', response.data)
+        self.assertTrue(Company.objects.filter(id=company.id).exists())

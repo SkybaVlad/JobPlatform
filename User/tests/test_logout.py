@@ -1,19 +1,43 @@
-from django.test import TestCase
-from User.tests.base import get_logout_api_url
-from tests.mixins import CreateCandidateMixin
+from rest_framework import status
+from rest_framework.test import APITestCase
 
-class LogoutTest(CreateCandidateMixin, TestCase):
+
+from api_urls import build_api_url_to_logout
+from tests.base import create_candidate_for_test
+from tests.helpers import configure_basic_groups_and_assign_permissions_to_groups, assign_user_to_group
+
+
+class LogoutAPITest(APITestCase):
+    logout_url_api = build_api_url_to_logout()
+    content_type = "application/json"
 
     @classmethod
     def setUpTestData(cls):
-        cls.candidate = cls.create_candidate_for_test()
-        cls.logout_url_api = get_logout_api_url()
+        configure_basic_groups_and_assign_permissions_to_groups()
 
-    def test_status_code_204_is_returned_if_user_logout_successfully(self):
-        self.client.force_login(self.candidate)
-        response = self.client.post(self.logout_url_api)
-        self.assertEqual(response.status_code, 204)
+        cls.candidate = create_candidate_for_test()
+        assign_user_to_group(user=cls.candidate, group_name="Candidate")
 
-    def test_status_code_401_is_returned_if_logout_user_try_to_logout(self):
-        response = self.client.post(self.logout_url_api)
-        self.assertEqual(response.status_code, 401)
+    def test_user_logout(self):
+        self.client.force_authenticate(self.candidate)
+
+        response = self.client.post(path=self.logout_url_api,
+                                    data={},
+                                    content_type=self.content_type)
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.cookies['access'].value, "")
+        self.assertEqual(response.cookies['refresh'].value, "")
+
+    def test_anonymous_user_cannot_log_out(self):
+        response = self.client.post(
+            path=self.logout_url_api,
+            data={},
+            content_type=self.content_type
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # cookies are saved
+        self.assertNotIn('access', response.cookies)
+        self.assertNotIn('refresh', response.cookies)

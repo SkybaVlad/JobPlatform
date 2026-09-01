@@ -16,8 +16,29 @@ Including another URLconf
 """
 
 from django.contrib import admin
-from django.urls import path
+from django.urls import path, include
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+)
+
+from User.views import UserRegistration, UserLogout
+from Application import views as application_views
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("companies/", include("Company.urls")),
+    # path("resumes/", include("Resume.urls")),
+    # path("vacancies/", include("Vacancy.urls")),
+    path('api/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    path("vacancies/", include("Vacancy.urls")),
+    path("users/", include("User.urls")),
+    path("registration/", UserRegistration.as_view(), name='registration'),
+    path('logout/', UserLogout.as_view(), name='logout'),
+    path("resumes/", include("Resume.urls")),
+    path("vacancies/<int:vacancy_id>/applications/", application_views.VacancyApplicationList.as_view(), name="vacancy-applications"),
+    path("users/<int:user_id>/applications/", application_views.UserApplicationList.as_view(), name="user-applications"),
+    path("vacancies/", include("Application.urls")),
+    path("users/", include("Application.urls"))
 ]

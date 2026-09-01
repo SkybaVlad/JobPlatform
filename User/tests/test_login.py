@@ -1,45 +1,53 @@
-from django.test import TestCase
-from django.urls import reverse
-from tests.base import ValidUsernamePasswordCredentials
-from tests.mixins import CreateCandidateMixin
+from rest_framework import status
+from rest_framework.test import APITestCase
 
-class TestLogin(CreateCandidateMixin, ValidUsernamePasswordCredentials, TestCase):
+from User.models import User
+from tests.base import create_candidate_for_test
+from api_urls import build_api_url_to_get_token_pair
+from tests.helpers import configure_basic_groups_and_assign_permissions_to_groups
+
+
+class AnonymousUserTests(APITestCase):
+    api_url_to_obtain_token_pair = build_api_url_to_get_token_pair()
+    credentials = {
+        "username": "TestUserName",
+        "password": "TestUserPassword"
+    }
+    content_type = "application/json"
+
     @classmethod
     def setUpTestData(cls):
-        cls.api_url_to_login = reverse('login')
+        configure_basic_groups_and_assign_permissions_to_groups()
 
-    def test_successful_status_code_is_returned_if_registered_user_login_successfully(self):
-        self.create_candidate_for_test(**self.credentials) # create user in db (simulate registration)
-        response = self.client.post(self.api_url_to_login, data=self.credentials)
-        self.assertTrue(response.status_code == 200)
+    def test_anonymous_user_login(self):
+        User.objects.create_user(
+            **self.credentials,
+            role="Candidate"
+        )
 
-    def test_redirect_status_code_is_returned_if_unregistered_user_try_to_login_with_correct_credentials(self):
-        response = self.client.post(self.api_url_to_login, data=self.credentials)
-        self.assertTrue(response.status_code == 401)
+        api_url_to_login = build_api_url_to_get_token_pair()
 
-    def test_jwt_token_is_not_returned_if_unregistered_user_try_login(self):
-        response = self.client.post(self.api_url_to_login, data=self.credentials)
-        self.assertNotIn('access', response.json())
-        self.assertNotIn('refresh', response.json())
+        response = self.client.post(
+            path=api_url_to_login,
+            data=self.credentials,
+        )
 
-    def test_jwt_token_returned_if_registered_user_provide_valid_credentials_for_login(self):
-        self.create_candidate_for_test(**self.credentials)
-        response = self.client.post(self.api_url_to_login, data=self.credentials)
-        self.assertIn('access', response.json())
-        self.assertIn('refresh', response.json())
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn('access', response.data)
+        self.assertIn('refresh', response.data)
 
-    def test_status_code_400_is_returned_if_user_try_to_login_without_password(self):
+    def test_user_provides_invalid_credentials_for_login(self):
+        create_candidate_for_test(**self.credentials)
+
         invalid_credentials = {
-            "username": "TestUserName",
-            "password": None
+            "username": "InvalidTestUserName",
+            "password": "InvalidPassword"
         }
-        response = self.client.post(self.api_url_to_login, data=invalid_credentials)
-        self.assertEqual(response.status_code, 400)
 
-    def test_status_code_400_is_returned_if_user_try_to_login_without_username(self):
-        invalid_credentials = {
-            "username": None,
-            "password": "TestUserPassword"
-        }
-        response = self.client.post(self.api_url_to_login, data=invalid_credentials)
-        self.assertEqual(response.status_code, 400)
+        response = self.client.post(path=self.api_url_to_obtain_token_pair,
+                                    data=invalid_credentials,
+                                    content_type=self.content_type)
+
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn('access', response.data)
+        self.assertNotIn('refresh', response.data)

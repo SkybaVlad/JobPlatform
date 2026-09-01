@@ -1,97 +1,97 @@
 import datetime
 from django.test import TestCase
-from Vacancy import models as vacancy_models
-from tests.mixins import CreateRecruiterMixin, CreateVacancyMixin, CreateCandidateMixin, CreateCompanyMixin
+from django.core.exceptions import ValidationError
 
-class VacancyModelTests(CreateVacancyMixin,
-                        CreateRecruiterMixin,
-                        CreateVacancyMixin,
-                        CreateCandidateMixin,
-                        CreateCompanyMixin,
-                        TestCase):
+from Vacancy.models import Vacancy
+from tests.helpers import create_recruiter_for_test, create_company_for_test, create_vacancy_for_test
+
+
+class VacancyModelTests(TestCase):
+
     @classmethod
     def setUpTestData(cls):
-        cls.recruiter = cls.create_recruiter_for_test()
-        cls.company = cls.create_company_for_test(cls.recruiter)
+        cls.recruiter = create_recruiter_for_test()
+        cls.company = create_company_for_test(cls.recruiter)
 
-class ValidInputTests(VacancyModelTests):
+    def test_vacancy_cascade_relationship_to_company(self):
+        vacancy = create_vacancy_for_test(company=self.company)
+        vacancy_id = vacancy.id
 
-    def test_create_vacancy_without_salary_mention(self):
-        vacancy = self.create_vacancy_for_test(self.company)
-        self.assertTrue(vacancy_models.Vacancy.objects.filter(vacancy_name=vacancy.vacancy_name).exists())
+        self.company.delete()
+        self.assertFalse(Vacancy.objects.filter(id=vacancy_id).exists())
 
-    def test_create_vacancy_with_salary_mention(self):
-        vacancy = self.create_vacancy_for_test(self.company)
-        self.assertTrue(vacancy_models.Vacancy.objects.filter(vacancy_name=vacancy.vacancy_name).exists())
+    def test_maximum_vacancy_name_length_is_30(self):
+        vacancy_data = {
+            'company': self.company,
+            'vacancy_name': "Developer Engineer Master Python SQL",
+            'description': "Vacancy Description",
+            'salary': 1000,
+            'status': "Published",
+            'deadline': datetime.datetime.now() + datetime.timedelta(days=1)
+        }
 
-    def test_create_multiple_vacancies_that_related_to_one_company(self):
-        first_vacancy = self.create_vacancy_for_test(self.company, vacancy_name="FirstTestVacancy")
-        second_vacancy = self.create_vacancy_for_test(self.company, vacancy_name="SecondTestVacancy")
+        with self.assertRaises(ValidationError):
+            Vacancy.objects.create(**vacancy_data)
 
-        self.assertTrue(vacancy_models.Vacancy.objects.filter(vacancy_name=first_vacancy.vacancy_name).exists())
-        self.assertTrue(vacancy_models.Vacancy.objects.filter(vacancy_name=second_vacancy.vacancy_name).exists())
+    def minimum_vacancy_name_length_is_2(self):
+        vacancy_data = {
+            'company': self.company,
+            'vacancy_name': "D",
+            'description': "Vacancy Description",
+            'salary': 1000,
+            'status': "Published",
+            'deadline': datetime.datetime.now() + datetime.timedelta(days=1)
+        }
 
-    def test_create_vacancy_with_deadline(self):
-        from datetime import datetime, timedelta
-        deadline = datetime.now() + timedelta(days=10)
-        self.create_vacancy_for_test(self.company, deadline=deadline)
-        self.assertTrue(vacancy_models.Vacancy.objects.filter(deadline=deadline).exists())
+        with self.assertRaises(ValidationError):
+            Vacancy.objects.create(**vacancy_data)
 
-    def test_create_two_vacancies_with_same_name_and_company_but_different_description(self):
-        pass
+    def test_blank_description(self):
+        vacancy_data = {
+            'company': self.company,
+            'vacancy_name': "Developer",
+            'description': "",
+            'salary': 1000,
+            'status': "Published",
+            'deadline': datetime.datetime.now() + datetime.timedelta(days=1)
+        }
 
-    def test_create_vacancy_with_description(self):
-        vacancy = self.create_vacancy_for_test(self.company, description="Vacancy Description")
-        self.assertTrue(vacancy_models.Vacancy.objects.filter(vacancy_name=vacancy.vacancy_name).exists())
+        vacancy = Vacancy.objects.create(**vacancy_data)
+        self.assertEqual(vacancy.description, vacancy_data['description'])
 
-    def test_create_vacancy_without_description(self):
-        vacancy = self.create_vacancy_for_test(self.company, description=None)
-        self.assertTrue(vacancy_models.Vacancy.objects.filter(vacancy_name=vacancy.vacancy_name).exists())
+    def test_null_salary(self):
+        vacancy_data = {
+            'company': self.company,
+            'vacancy_name': "Developer",
+            'description': "",
+            'salary': None,
+            'status': "Published",
+            'deadline': datetime.datetime.now() + datetime.timedelta(days=1)
+        }
 
-    def test_update_vacancy_status(self):
-        vacancy = self.create_vacancy_for_test(self.company)
-        vacancy.status = "Closed"
-        vacancy.save()
-        self.assertTrue(vacancy_models.Vacancy.objects.filter(status="Closed").exists())
+        vacancy = Vacancy.objects.create(**vacancy_data)
+        self.assertEqual(vacancy.salary, vacancy_data['salary'])
 
-    def test_update_vacancy_company(self):
-        new_company = self.create_company_for_test(self.recruiter, company_name="NewTestCompany")
-        vacancy = self.create_vacancy_for_test(self.company)
-        vacancy.company = new_company
-        vacancy.save()
-        self.assertTrue(vacancy_models.Vacancy.objects.filter(company=new_company).exists())
+    def test_default_vacancy_status_is_published(self):
+        vacancy_data = {
+            'company': self.company,
+            'vacancy_name': "Developer",
+            'description': "",
+            'salary': None,
+            'deadline': datetime.datetime.now() + datetime.timedelta(days=1)
+        }
 
-    def test_update_vacancy_deadline(self):
-        vacancy = self.create_vacancy_for_test(self.company)
-        new_deadline = datetime.datetime.now() + datetime.timedelta(days=10)
-        vacancy.deadline = new_deadline
-        vacancy.save()
-        self.assertTrue(vacancy_models.Vacancy.objects.filter(deadline=new_deadline).exists())
+        vacancy = Vacancy.objects.create(**vacancy_data)
+        self.assertEqual(vacancy.status, "Published")
 
-    def test_update_vacancy_salary(self):
-        vacancy = self.create_vacancy_for_test(self.company)
-        vacancy.salary = 10000
-        vacancy.save()
-        self.assertTrue(vacancy_models.Vacancy.objects.filter(salary=10000).exists())
+    def test_blank_deadline(self):
+        vacancy_data = {
+            'company': self.company,
+            'vacancy_name': "Developer",
+            'description': "",
+            'salary': None,
+            'deadline': None
+        }
 
-    def test_update_description(self):
-        vacancy = self.create_vacancy_for_test(self.company)
-        vacancy.description = "New Description"
-        vacancy.save()
-        self.assertTrue(vacancy_models.Vacancy.objects.filter(description="New Description").exists())
-
-    def delete_vacancy(self):
-        pass
-
-class InvalidInputTests(VacancyModelTests):
-    def test_create_vacancy_without_company(self):
-        with self.assertRaises():
-            self.create_vacancy_for_test(company=None)
-
-    def test_create_vacancy_without_status(self):
-        with self.assertRaises():
-            self.create_vacancy_for_test(company=self.company,status=None)
-
-    def test_create_vacancy_without_name(self):
-        with self.assertRaises():
-            self.create_vacancy_for_test(company=self.company,vacancy_name=None)
+        vacancy = Vacancy.objects.create(**vacancy_data)
+        self.assertEqual(vacancy.deadline, vacancy_data['deadline'])

@@ -1,54 +1,58 @@
-from Company.tests.base import CompanyBaseConfig
+from Company.models import Company
+from api_urls import build_api_url_to_specific_company, build_api_url_to_companies
+from tests.helpers import create_company_for_test
+from tests.base import RecruiterCandidateGroupsConfiguration
 
-class IntegrationTests(CompanyBaseConfig):
+class IntegrationTests(RecruiterCandidateGroupsConfiguration):
+    api_url_to_companies = build_api_url_to_companies()
     def test_recruiter_delete_company_and_candidate_access_it(self):
-        self.client.force_login(self.recruiter)
+        company = create_company_for_test(recruiter=self.recruiter, company_name="TestCompanyName")
+        api_url_to_specific_company = build_api_url_to_specific_company(company_id=company.id)
 
-        # delete company from test db (transaction)
-        response = self.client.delete(self.api_url_to_specific_company)
+        self.client.force_authenticate(self.recruiter)
+
+        response = self.client.delete(path=api_url_to_specific_company)
         self.assertEqual(response.status_code, 204)
+        self.assertFalse(Company.objects.filter(id=company.id).exists())
 
-        self.client.force_login(self.candidate)
+        self.client.force_authenticate(self.candidate)
 
-        response = self.client.get(self.api_url_to_specific_company)
-        # 404 - not exist
+        response = self.client.get(path=api_url_to_specific_company)
         self.assertEqual(response.status_code, 404)
+        self.assertIn('detail', response.data)
 
     def test_recruiter_create_company_and_candidate_access_it(self):
-        self.client.force_login(self.recruiter)
         test_data = {
             'company_name':'NewTestCompany',
-            'description': '',
-            'recruiter': self.recruiter
+            'description': ''
         }
 
-        # create new company
-        response = self.client.post(self.api_url_to_company, data=test_data)
-        created_company_id = response.json()['id']
+        self.client.force_authenticate(self.recruiter)
+        response = self.client.post(data=test_data, path=self.api_url_to_companies)
 
-        self.client.force_login(self.candidate)
+        self.assertEqual(response.status_code, 201)
 
-        # candidate access list of companies
-        self.client.get(self.api_url_to_company)
-        self.assertIn(created_company_id, map(lambda company_dict: company_dict['id'],response.json()))
+        created_company_id = response.data.get('id')
+        api_url_to_specific_company = build_api_url_to_specific_company(created_company_id)
 
-        # candidate access created company
-        response = self.client.get(self.build_api_url_to_specific_company(created_company_id))
+        self.client.force_authenticate(self.candidate)
+
+        response = self.client.get(path=api_url_to_specific_company)
         self.assertEqual(response.status_code, 200)
-        self.assertIn(('id', 'company_name', 'description', 'recruiter'), response.json())
+        self.assertEqual(response.data['id'], created_company_id)
 
-    def test_recruiter_update_company_and_candidate_access_it(self):
-        self.client.force_login(self.recruiter)
+    def test_recruiter_update_company_name_and_candidate_access_it(self):
+        company = create_company_for_test(recruiter=self.recruiter, company_name="TestCompanyName")
+        api_url_to_specific_company = build_api_url_to_specific_company(company_id=company.id)
         data = {
             'company_name': 'UpdatedCompanyName'
         }
+        self.client.force_authenticate(self.recruiter)
 
-        # update name
-        response = self.client.patch(self.api_url_to_specific_company, data=data)
+        response = self.client.patch(data=data, path=api_url_to_specific_company)
         self.assertEqual(response.status_code, 200)
 
-        self.client.force_login(self.candidate)
-        response = self.client.get(self.api_url_to_specific_company)
+        self.client.force_authenticate(self.candidate)
 
-        # check whether we got updated name
-        self.assertEqual(response.json()['company_name'], data['company_name'])
+        response = self.client.get(path=api_url_to_specific_company)
+        self.assertEqual(response.status_code, 200)

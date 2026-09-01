@@ -1,74 +1,105 @@
-from Application.tests.base import ApplicationBaseTests
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from tests.base import FileStorageManagerForTests, RecruiterCandidateGroupsConfiguration
+from api_urls import build_api_url_to_specific_vacancy_applications, build_api_url_to_user_applications, \
+    build_api_url_to_withdraw_specific_application, build_api_url_to_user_specific_application, \
+    build_api_url_to_specific_vacancy_application
+from tests.helpers import create_company_for_test, create_vacancy_for_test, create_resume_for_test, \
+    generate_simple_uploaded_pdf_file, create_application_for_test
 
 
-class ApplicationLoggedInCandidateAccessTests(ApplicationBaseTests):
-    def setUp(self):
-        self.client.force_login(self.candidate)
+class AnonymousUserTests(FileStorageManagerForTests,
+                          RecruiterCandidateGroupsConfiguration,
+                          APITestCase):
 
-    def test_logged_in_candidate_try_create_application(self):
-        data = {
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
 
-        }
-        response = self.client.post(self.api_url_to_applications_of_specific_vacancy, data=data)
-        self.assertEqual(response.status_code, 201)
+        cls.company = create_company_for_test(
+            recruiter=cls.recruiter,
+            company_name="TestCompanyName"
+        )
 
-    def test_logged_in_candidate_try_view_own_applications(self):
-        response = self.client.get(self.api_url_to_all_candidate_applications)
-        self.assertEqual(response.status_code, 200)
+        cls.vacancy = create_vacancy_for_test(
+            company=cls.company,
+            vacancy_name="Developer",
+            salary=10000
+        )
 
-    def test_logged_in_candidate_update_own_applications(self):
-        pass
+        cls.resume = create_resume_for_test(
+            candidate=cls.candidate,
+            resume_file=generate_simple_uploaded_pdf_file()
+        )
 
-    def test_logged_in_candidate_withdraw_own_application(self):
-        data = {
-            'status': 'Withdrawn'
-        }
-        response = self.client.patch(self.api_url_withdraw_application, data=data)
-        self.assertEqual(response.status_code, 200)
+        cls.application = create_application_for_test(
+            candidate=cls.candidate,
+            vacancy=cls.vacancy,
+            resume=cls.resume,
+            status="Pending"
+        )
 
-    def test_logged_in_candidate_try_view_own_application_for_specific_vacancy(self):
-        response = self.client.get(self.api_url_to_specific_candidate_application)
-        self.assertEqual(response.status_code, 200)
+    def test_user_cannot_send_application(self):
+        response = self.client.post(
+            path=build_api_url_to_specific_vacancy_applications(
+                vacancy_id=self.vacancy.id
+            ),
+            data={},
+            format='json'
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
+    def test_user_cannot_check_own_applications(self):
+        response = self.client.get(
+            path=build_api_url_to_user_applications(
+                user_id=self.candidate.id
+            )
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-class ApplicationLoggedInRecruiterAccessTests(ApplicationBaseTests):
+    def test_user_cannot_check_own_specific_application(self):
+        response = self.client.get(
+            path=build_api_url_to_user_specific_application(
+                application_id=self.application.id,
+                user_id=self.candidate.id
+            )
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def setUp(self):
-        self.client.force_login(self.recruiter)
+    def test_user_cannot_partly_update_own_application(self):
+        response = self.client.patch(
+            path=build_api_url_to_user_specific_application(
+                user_id=self.candidate.id,
+                application_id=self.application.id
+            ),
+            data={},
+            format='json'
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_logged_in_recruiter_try_update_status_of_specific_application(self):
-        data = {
-            'status': 'Approved'
-        }
-        response = self.client.patch(self.api_url_to_specific_candidate_application, data=data)
-        self.assertEqual(response.status_code, 200)
+    def test_user_cannot_withdraw_own_application(self):
+        response = self.client.post(
+            path=build_api_url_to_withdraw_specific_application(
+                vacancy_id=self.vacancy.id,
+                application_id=self.application.id
+            )
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_logged_in_recruiter_try_view_all_application_of_specific_vacancy(self):
-        response = self.client.get(self.api_url_to_applications_of_specific_vacancy)
-        self.assertEqual(response.status_code, 200)
+    def test_user_cannot_check_vacancy_applications(self):
+        response = self.client.get(
+            path=build_api_url_to_specific_vacancy_applications(
+                vacancy_id=self.vacancy.id
+            )
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-
-class ApplicationLogoutAccessTests(ApplicationBaseTests):
-
-    def test_logged_out_candidate_try_create_application(self):
-        response = self.client.post(self.api_url_to_applications_of_specific_vacancy, data={})
-        self.assertEqual(response.status_code, 401)
-
-    def test_logged_out_candidate_try_view_own_applications(self):
-        response = self.client.post(self.api_url_to_all_candidate_applications)
-        self.assertEqual(response.status_code, 401)
-
-    def test_logged_out_candidate_try_view_detail_of_own_application_for_specific_vacancy(self):
-        response = self.client.post(self.api_url_to_specific_candidate_application)
-        self.assertEqual(response.status_code, 401)
-
-    def test_logged_out_recruiter_try_update_status_of_specific_application(self):
-        response = self.client.patch(self.api_url_to_specific_candidate_application, data={})
-        self.assertEqual(response.status_code, 401)
-
-        response = self.client.put(self.api_url_to_specific_candidate_application, data={})
-        self.assertEqual(response.status_code, 401)
-
-    def test_logged_out_recruiter_try_view_all_applications_for_vacancy(self):
-        response = self.client.get(self.api_url_to_applications_of_specific_vacancy)
-        self.assertEqual(response.status_code, 401)
+    def test_recruiter_can_not_check_specific_vacancy_application(self):
+        response = self.client.get(
+            path=build_api_url_to_specific_vacancy_application(
+                application_id=self.application.id,
+                vacancy_id=self.vacancy.id
+            )
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)

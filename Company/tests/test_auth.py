@@ -1,77 +1,93 @@
-from django.urls import reverse
-from Company.tests.base import CompanyBaseConfig
+from Company.models import Company
+from api_urls import build_api_url_to_companies, build_api_url_to_specific_company
+from tests.helpers import create_recruiter_for_test, create_company_for_test, \
+    configure_basic_groups_and_assign_permissions_to_groups, assign_user_to_group
+from rest_framework.test import APITestCase
 
-class CompanyAuthTests(CompanyBaseConfig):
-    pass
+class AnonymousUserCompanyTests(APITestCase):
+    api_url_to_companies = build_api_url_to_companies()
 
-class CompanyLoggedInUserTests(CompanyAuthTests):
-    # access API as authenticated user
+    @classmethod
+    def setUpTestData(cls):
+        cls.recruiter = create_recruiter_for_test()
+        configure_basic_groups_and_assign_permissions_to_groups()
+        assign_user_to_group(cls.recruiter, group_name="Recruiter")
 
-    def test_get_companies_for_authenticated_candidate(self):
-        self.client.force_login(self.candidate)
-        response = self.client.get(self.api_url_to_company)
-        self.assertEqual(response.status_code, 200)
+    def test_anonymous_user_try_to_get_company(self):
+        response = self.client.get(path=self.api_url_to_companies)
 
-    def test_get_specific_company_for_authenticated_candidate(self):
-        self.client.force_login(self.candidate)
-        response = self.client.get(self.api_url_to_specific_company)
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 401)
+        self.assertIn('detail', response.data)
 
-    def test_create_company_for_authenticated_recruiter(self):
+    def test_anonymous_user_try_to_get_specific_company(self):
+        company = create_company_for_test(self.recruiter)
+        api_url_to_specific_company = build_api_url_to_specific_company(company.id)
+
+        response = self.client.get(path=api_url_to_specific_company)
+
+        self.assertEqual(response.status_code, 401)
+        self.assertIn('detail', response.data)
+
+    def test_anonymous_user_try_to_create_company(self):
         data = {
             'company_name': 'NewCompanyName',
-            'description': 'NewCompanyDescription',
+            'description': 'NewCompanyDescription'
+        }
+        response = self.client.post(path=self.api_url_to_companies,data=data)
+
+        self.assertEqual(response.status_code, 401)
+        self.assertIn('detail', response.data)
+        self.assertEqual(Company.objects.count(), 0)
+
+    def test_anonymous_user_try_to_update_company_info_partly(self):
+        company = create_company_for_test(self.recruiter)
+        company_data = {
+            'company_name': company.company_name,
+            'description': company.description,
             'recruiter': self.recruiter
         }
-        self.client.force_login(self.recruiter)
+        api_url_to_specific_company = build_api_url_to_specific_company(company.id)
+        data = {
+            'description': 'UpdatedCompanyDescription',
+        }
 
-        response = self.client.post(self.api_url_to_company, data)
-        self.assertEqual(response.status_code, 201)
+        response = self.client.patch(path=api_url_to_specific_company, data=data)
 
-    def test_update_specific_company_for_authenticated_recruiter(self):
+        self.assertEqual(response.status_code, 401)
+        self.assertIn('detail', response.data)
+        company.refresh_from_db()
+        self.assertEqual(company.description, company_data['description'])
+        self.assertEqual(company.company_name, company_data['company_name'])
+        self.assertEqual(company.recruiter, company_data['recruiter'])
+
+    def test_anonymous_user_try_to_update_company_info_completely(self):
+        company = create_company_for_test(self.recruiter)
+        company_data = {
+            'company_name': company.company_name,
+            'description': company.description,
+            'recruiter': self.recruiter
+        }
+        api_url_to_specific_company = build_api_url_to_specific_company(company.id)
         data = {
             'company_name': 'UpdatedCompanyName',
             'description': 'UpdatedCompanyDescription',
         }
-        self.client.force_login(self.recruiter)
-        response = self.client.patch(self.api_url_to_specific_company, data)
-        self.assertEqual(response.status_code, 200)
 
-    def test_delete_specific_company_for_authenticated_recruiter(self):
-        self.client.force_login(self.recruiter)
-        response = self.client.delete(self.api_url_to_specific_company)
-        self.assertEqual(response.status_code, 204)
+        response = self.client.put(path=api_url_to_specific_company, data=data)
 
+        self.assertEqual(response.status_code, 401)
+        self.assertIn('detail', response.data)
+        company.refresh_from_db()
+        self.assertEqual(company.description, company_data['description'])
+        self.assertEqual(company.company_name, company_data['company_name'])
+        self.assertEqual(company.recruiter, company_data['recruiter'])
 
-class CompanyLoggedOutUserAccessTests(CompanyAuthTests):
+    def test_anonymous_user_try_to_delete_company(self):
+        company = create_company_for_test(self.recruiter)
+        api_url_to_specific_company = build_api_url_to_specific_company(company.id)
 
-    # Try access api without log in
+        response = self.client.delete(path=api_url_to_specific_company)
 
-    def test_get_companies_for_unauthenticated_candidate(self):
-        expected_url_to_company = reverse('login', query={'next': self.api_url_to_company})
-        response = self.client.get(self.api_url_to_company)
-        self.assertRedirects(response, expected_url=expected_url_to_company,status_code=302, target_status_code=200)
-
-    def test_get_specific_company_for_unauthenticated_candidate(self):
-        expected_url_to_specific_company = reverse('login', query={'next':self.api_url_to_specific_company})
-        response = self.client.get(self.api_url_to_specific_company)
-        self.assertRedirects(response, expected_url=expected_url_to_specific_company,status_code=302, target_status_code=200)
-
-    def test_create_specific_company_for_unauthenticated_recruiter(self):
-        expected_url_to_company = reverse('login', query={'next': self.api_url_to_company})
-        response = self.client.post(self.api_url_to_company)
-        self.assertRedirects(response, expected_url=expected_url_to_company,status_code=302,target_status_code=200)
-
-    def test_update_specific_company_for_unauthenticated_recruiter(self):
-        expected_url_to_specific_company = reverse('login', query={'next':self.api_url_to_specific_company})
-
-        response = self.client.patch(self.api_url_to_specific_company)
-        self.assertRedirects(response, expected_url=expected_url_to_specific_company,status_code=302,target_status_code=200)
-
-        response = self.client.put(self.api_url_to_specific_company)
-        self.assertRedirects(response, expected_url=expected_url_to_specific_company,status_code=302,target_status_code=200)
-
-    def test_delete_specific_company_for_unauthenticated_recruiter(self):
-        expected_url_to_specific_company = reverse('login', query={'next':self.api_url_to_specific_company})
-        response = self.client.delete(self.api_url_to_specific_company)
-        self.assertRedirects(response, expected_url=expected_url_to_specific_company,status_code=302,target_status_code=200)
+        self.assertEqual(response.status_code, 401)
+        self.assertIn('detail', response.data)
+        self.assertTrue(Company.objects.filter(id=company.id).exists())

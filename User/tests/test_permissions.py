@@ -1,56 +1,44 @@
-from django.test import TestCase
+from api_urls import build_api_url_to_user_detail
+from tests.base import (create_candidate_for_test,
+                        RecruiterCandidateGroupsConfiguration)
 
-from tests.mixins import CreateRecruiterMixin, CreateCandidateMixin
-from User.tests.base import get_user_detail_api_url
 
-
-class PermittedUserActionsTests(CreateRecruiterMixin,
-                                CreateCandidateMixin,
-                                TestCase):
-    pass
-
-class NotPermittedUserActionsTests(CreateRecruiterMixin,
-                                CreateCandidateMixin,
-                                TestCase):
+class NotPermittedUserActionsTests(RecruiterCandidateGroupsConfiguration):
     @classmethod
     def setUpTestData(cls):
-        cls.candidate = cls.create_candidate_for_test()
-        cls.api_url_to_candidate_info = get_user_detail_api_url(cls.candidate.id)
-        cls.new_candidate = cls.create_candidate_for_test(
+        super().setUpTestData()
+
+        cls.api_url_to_candidate_info = build_api_url_to_user_detail(cls.candidate.id)
+        cls.api_url_to_recruiter_info = build_api_url_to_user_detail(cls.recruiter.id)
+
+    def test_user_cannot_access_another_users_info(self):
+        new_candidate = create_candidate_for_test(
             username="NewCandidate",
             password="NewPassword"
         )
-        cls.api_url_to_the_new_candidate_info = get_user_detail_api_url(cls.new_candidate.id)
-        cls.recruiter = cls.create_recruiter_for_test()
-        cls.api_url_to_recruiter_info = get_user_detail_api_url(cls.recruiter.id)
 
-    def test_candidate_can_not_update_own_role(self):
-        data = {
-            'role': 'Recruiter'
+        self.client.force_authenticate(self.candidate)
+        response = self.client.get(path=build_api_url_to_user_detail(new_candidate.id))
+
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('detail', response.data)
+
+    def test_user_cannot_partly_update_another_users_info(self):
+        new_candidate = create_candidate_for_test(
+            username="NewCandidate",
+            password="NewPassword"
+        )
+        data_for_updating = {
+            "username": "NewUserName",
         }
-        self.client.force_login(self.candidate)
-        response = self.client.patch(self.api_url_to_candidate_info, data=data)
-        self.assertEqual(response.status_code, 403)
+        old_username = new_candidate.username
 
-    def test_recruiter_can_not_update_own_role(self):
-        data = {
-            'role': 'Candidate'
-        }
-        self.client.force_login(self.recruiter)
-        response = self.client.patch(self.api_url_to_recruiter_info, data=data)
-        self.assertEqual(response.status_code, 403)
+        self.client.force_authenticate(self.candidate)
+        response = self.client.patch(path=build_api_url_to_user_detail(new_candidate.id),
+                                     data=data_for_updating)
 
-    def test_user_can_not_access_others_user_info(self):
-        self.client.force_login(self.candidate)
-        response = self.client.get(self.api_url_to_the_new_candidate_info)
         self.assertEqual(response.status_code, 403)
+        self.assertIn('detail', response.data)
 
-    def test_user_can_not_update_other_user_info(self):
-        self.client.force_login(self.candidate)
-        response = self.client.patch(self.api_url_to_the_new_candidate_info,data={})
-        self.assertEqual(response.status_code, 403)
-
-    def test_user_can_not_delete_other_user_info(self):
-        self.client.force_login(self.candidate)
-        response = self.client.delete(self.api_url_to_the_new_candidate_info)
-        self.assertEqual(response.status_code, 403)
+        new_candidate.refresh_from_db()
+        self.assertEqual(new_candidate.username, old_username)
